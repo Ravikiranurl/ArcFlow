@@ -19,7 +19,7 @@ class ArcFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         archiveEngine = ArchiveEngine()
-        fileRepository = FileRepository(this, archiveEngine)
+        fileRepository = FileRepository(this)
         settingsStore = SettingsStore(this)
         taskManager = TaskManager()
     }

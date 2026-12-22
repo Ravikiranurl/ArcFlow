@@ -20,10 +20,10 @@ ArcFlow is a high-performance native Android file and archive manager inspired b
 - **Dynamic Color** on Android 12+ (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) with Google-style tonal fallback palette on Android 8–11.
 - Toggleable **System / Light / Dark** themes and **Pure Black AMOLED** mode.
 - Edge-to-edge layout, expressive rounded shapes, pill search bar, breadcrumb navigation, List/Grid toggle, contextual selection bar, and live Canvas MB/s sparklines.
-- First-launch **ArcFlow Workspace** demo folder with real sample `.zip` and `.tar.gz` archives so you can test immediately even before granting All Files Access.
+- Clean first-launch storage access onboarding with SAF archive picker and `ACTION_VIEW` intent support.
 
-## Build & Run
-Open `/home/antigravity/ArcFlow` in Android Studio (JDK 17 / Android SDK 35) or build from CLI:
+## Download & Build
+Download the latest APK directly from **GitHub Releases**, or build from source (JDK 17 / Android SDK 35):
 
 ```bash
 gradle testDebugUnitTest assembleDebug

@@ -182,9 +182,16 @@ fun ArchivesScreen(
                             modifier = Modifier.size(48.dp)
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("No archives found", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Tap the folder icon above to pick any archive from your device.",
+                            text = if (state.hasAllFilesAccess) "No archives found" else "Storage access needed",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (state.hasAllFilesAccess) {
+                                "Tap the folder icon above to pick any archive from your device."
+                            } else {
+                                "Grant All Files Access in the Files tab to scan device archives, or tap the folder icon above to open one."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

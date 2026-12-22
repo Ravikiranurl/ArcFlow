@@ -5,14 +5,11 @@ import android.os.Environment
 import android.os.StatFs
 import android.util.LruCache
 import com.arcflow.archiver.data.model.ArchiveFormat
-import com.arcflow.archiver.data.model.CompressionLevel
 import com.arcflow.archiver.data.model.FileCategory
 import com.arcflow.archiver.data.model.FileClassifier
 import com.arcflow.archiver.data.model.FileItem
 import com.arcflow.archiver.data.model.SortConfig
 import com.arcflow.archiver.data.model.SortField
-import com.arcflow.archiver.engine.ArchiveEngine
-import com.arcflow.archiver.engine.CompressRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -38,16 +35,18 @@ data class StorageStats(
  * zero-copy file transfers.
  */
 class FileRepository(
-    private val context: Context,
-    private val archiveEngine: ArchiveEngine
+    private val context: Context
 ) {
     private val childCountCache = LruCache<String, Int>(256)
 
-    val demoRoot: File
-        get() = File(context.filesDir, "ArcFlow Workspace").apply { if (!exists()) mkdirs() }
-
     val primaryExternalRoot: File
         get() = Environment.getExternalStorageDirectory()
+
+    val downloadsDir: File
+        get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            .takeIf { it.exists() && it.canWrite() }
+            ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: context.filesDir
 
     fun getStorageStats(path: File): StorageStats {
         return try {
@@ -59,77 +58,6 @@ class FileRepository(
         } catch (_: Exception) {
             StorageStats(0L, 0L, 0L)
         }
-    }
-
-    /**
-     * Populates a small, real workspace with sample ZIP / TAR.GZ archives on first launch
-     * so users can immediately inspect, extract, test, and benchmark ArcFlow.
-     */
-    suspend fun ensureDemoWorkspace() = withContext(Dispatchers.IO) {
-        val marker = File(demoRoot, ".seeded_v1")
-        if (marker.exists()) return@withContext
-
-        val docsDir = File(demoRoot, "Documents").apply { mkdirs() }
-        val assetsDir = File(demoRoot, "Assets").apply { mkdirs() }
-        File(demoRoot, "Extracted").mkdirs()
-
-        File(docsDir, "README.md").writeText(
-            """
-            # Welcome to ArcFlow
-            
-            A high-speed, Material You archive manager built for Android.
-            
-            ## Optimizations Built In
-            - Multi-threaded random-access ZIP extraction
-            - Lock-free reusable byte buffer pooling (64 KB – 1 MB)
-            - Directory creation cache (eliminates redundant syscalls)
-            - Zip Slip path traversal & Zip Bomb ratio protection
-            - Zero-copy FileChannel transfers
-            """.trimIndent()
-        )
-        File(docsDir, "benchmark_notes.txt").writeText(
-            "Open Settings → Run Live Benchmark to compare single-threaded 8 KB extraction against ArcFlow's pooled parallel engine.\n"
-        )
-        File(assetsDir, "theme_tokens.json").writeText(
-            """
-            {
-              "material": "Material 3 Dynamic Color",
-              "adaptive": true,
-              "typography": "tabular-numerals",
-              "defaultBufferKb": 256
-            }
-            """.trimIndent()
-        )
-        File(assetsDir, "icon_spec.svg").writeText(
-            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1A73E8"/></svg>"""
-        )
-
-        // Create real sample archives (ZIP & TAR.GZ)
-        try {
-            val sampleZip = File(demoRoot, "ArcFlow_Sample_Pack.zip")
-            archiveEngine.compress(
-                CompressRequest(
-                    sourceFiles = listOf(docsDir, assetsDir),
-                    outputFile = sampleZip,
-                    format = ArchiveFormat.ZIP,
-                    compressionLevel = CompressionLevel.BALANCED
-                )
-            ) {}
-
-            val sampleTarGz = File(demoRoot, "Design_Tokens.tar.gz")
-            archiveEngine.compress(
-                CompressRequest(
-                    sourceFiles = listOf(assetsDir),
-                    outputFile = sampleTarGz,
-                    format = ArchiveFormat.TAR_GZ,
-                    compressionLevel = CompressionLevel.BALANCED
-                )
-            ) {}
-        } catch (_: Exception) {
-            // Non-fatal if seeding fails on constrained storage
-        }
-
-        marker.writeText("ok")
     }
 
     suspend fun listDirectory(

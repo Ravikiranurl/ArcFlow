@@ -209,7 +209,7 @@ fun ArcFlowRoot(viewModel: MainViewModel) {
             }
         },
         floatingActionButton = {
-            if (!inSelectionMode && (state.activeTab == ArcFlowTab.FILES && state.archiveView == null || state.activeTab == ArcFlowTab.ARCHIVES)) {
+            if (!inSelectionMode && state.hasAllFilesAccess && (state.activeTab == ArcFlowTab.FILES && state.archiveView == null || state.activeTab == ArcFlowTab.ARCHIVES)) {
                 Box {
                     ExtendedFloatingActionButton(
                         onClick = {
@@ -270,7 +270,6 @@ fun ArcFlowRoot(viewModel: MainViewModel) {
                         onRefresh = viewModel::refreshCurrent,
                         onOpenExternalPicker = { openDocLauncher.launch(arrayOf("*/*")) },
                         onRequestStoragePermission = ::requestStorageAccess,
-                        onSwitchWorkspace = viewModel::switchToWorkspace,
                         onNavigateTo = viewModel::navigateTo,
                         onOpenFile = { item ->
                             val file = File(item.path)

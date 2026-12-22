@@ -167,52 +167,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var archiveScanJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            repo.ensureDemoWorkspace()
-            refreshPermissionState(initial = true)
-        }
+        refreshPermissionState(initial = true)
     }
 
     fun refreshPermissionState(initial: Boolean = false) {
         val granted = hasStoragePermission(getApplication())
-        val currentRoot = if (granted) repo.primaryExternalRoot else repo.demoRoot
-        val stats = repo.getStorageStats(currentRoot)
+        val deviceRoot = repo.primaryExternalRoot
+        val stats = repo.getStorageStats(deviceRoot)
 
         _uiState.update { state ->
             val targetDir = when {
-                initial || state.currentDir == null -> currentRoot
-                !granted && state.currentDir.absolutePath.startsWith(repo.primaryExternalRoot.absolutePath) -> repo.demoRoot
+                !granted -> null
+                initial || state.currentDir == null -> deviceRoot
                 else -> state.currentDir
             }
             state.copy(
                 hasAllFilesAccess = granted,
-                rootDir = currentRoot,
+                rootDir = if (granted) deviceRoot else null,
                 currentDir = targetDir,
+                files = if (granted) state.files else emptyList(),
+                discoveredArchives = if (granted) state.discoveredArchives else emptyList(),
                 storageStats = stats
             )
         }
-        _uiState.value.currentDir?.let { loadDirectory(it) }
-        scanArchives()
-    }
-
-    fun switchToWorkspace(useDeviceStorage: Boolean) {
-        if (useDeviceStorage && !hasStoragePermission(getApplication())) {
-            emitMessage("Grant All Files Access to browse device storage")
-            return
+        if (granted) {
+            _uiState.value.currentDir?.let { loadDirectory(it) }
+            scanArchives()
         }
-        val target = if (useDeviceStorage) repo.primaryExternalRoot else repo.demoRoot
-        _uiState.update {
-            it.copy(
-                rootDir = target,
-                currentDir = target,
-                archiveView = null,
-                selectedPaths = emptySet(),
-                activeCategory = null,
-                searchQuery = "",
-                storageStats = repo.getStorageStats(target)
-            )
-        }
-        loadDirectory(target)
     }
 
     fun setTab(tab: ArcFlowTab) {
@@ -259,7 +240,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    fun loadDirectory(dir: File = _uiState.value.currentDir ?: repo.demoRoot) {
+    fun loadDirectory(dir: File? = _uiState.value.currentDir) {
+        if (dir == null) {
+            _uiState.update { it.copy(files = emptyList(), isLoadingFiles = false) }
+            return
+        }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingFiles = true) }
@@ -327,17 +312,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun scanArchives() {
         archiveScanJob?.cancel()
+        if (!hasStoragePermission(getApplication())) {
+            _uiState.update { it.copy(discoveredArchives = emptyList(), isScanningArchives = false) }
+            return
+        }
         archiveScanJob = viewModelScope.launch {
             _uiState.update { it.copy(isScanningArchives = true) }
             val roots = buildList {
-                add(repo.demoRoot)
-                if (hasStoragePermission(getApplication())) {
-                    val dl = File(repo.primaryExternalRoot, "Download")
-                    if (dl.exists()) add(dl)
-                    val docs = File(repo.primaryExternalRoot, "Documents")
-                    if (docs.exists()) add(docs)
-                    add(repo.primaryExternalRoot)
-                }
+                val dl = File(repo.primaryExternalRoot, "Download")
+                if (dl.exists()) add(dl)
+                val docs = File(repo.primaryExternalRoot, "Documents")
+                if (docs.exists()) add(docs)
+                add(repo.primaryExternalRoot)
             }
             val found = repo.scanArchives(roots, maxDepth = 4, maxResults = 120)
             _uiState.update { it.copy(discoveredArchives = found, isScanningArchives = false) }
@@ -431,9 +417,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         password: String? = null
     ) {
         val parentDir = if (archiveFile.absolutePath.startsWith(getApplication<Application>().cacheDir.absolutePath)) {
-            repo.demoRoot
+            repo.downloadsDir
         } else {
-            archiveFile.parentFile ?: repo.demoRoot
+            archiveFile.parentFile ?: repo.downloadsDir
         }
         val destDir = if (toSubfolder) {
             PathSecurity.uniqueDestinationFolder(parentDir, PathSecurity.stripArchiveExtension(archiveFile.name))
@@ -523,7 +509,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val sources = state.createArchiveSources
         if (sources.isEmpty()) return
-        val destParent = state.currentDir ?: repo.demoRoot
+        val destParent = state.currentDir ?: repo.downloadsDir
         val cleanName = archiveName.trim().ifEmpty { "Archive" }.removeSuffix(".${format.extension}")
         val outputFile = File(destParent, "$cleanName.${format.extension}")
         val settings = state.engineSettings

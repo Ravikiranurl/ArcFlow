@@ -110,7 +110,6 @@ fun FilesScreen(
     onRefresh: () -> Unit,
     onOpenExternalPicker: () -> Unit,
     onRequestStoragePermission: () -> Unit,
-    onSwitchWorkspace: (Boolean) -> Unit,
     onNavigateTo: (File) -> Unit,
     onOpenFile: (FileItem) -> Unit,
     onToggleSelect: (String) -> Unit,
@@ -236,63 +235,73 @@ fun FilesScreen(
             }
         }
 
-        // Storage permission / workspace banner
-        AnimatedVisibility(visible = !state.hasAllFilesAccess) {
-            Surface(
+        // Clean Material 3 Storage Access prompt when permission is not yet granted
+        if (!state.hasAllFilesAccess) {
+            Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            Icons.Rounded.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                         Text(
-                            text = "Demo workspace active",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "Storage access required",
+                            style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "Allow All Files Access to manage Downloads & SD card.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            text = "Allow All Files Access so ArcFlow can browse, extract, and compress files in your Downloads and internal storage.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Button(
-                        onClick = onRequestStoragePermission,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        shape = CircleShape
-                    ) {
-                        Text("Allow", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = onRequestStoragePermission,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Text("Grant All Files Access", style = MaterialTheme.typography.titleSmall)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenExternalPicker,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open archive with file picker")
+                        }
                     }
                 }
             }
+            return
         }
 
-        // Compact Storage & Workspace Switcher Bar
+        // Compact Internal Storage Bar
         StorageBarCard(
             stats = state.storageStats,
-            isDeviceStorage = state.rootDir?.absolutePath?.contains("ArcFlow Workspace") != true,
-            hasAllFilesAccess = state.hasAllFilesAccess,
-            onSwitchWorkspace = onSwitchWorkspace,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
         )
 
@@ -481,9 +490,6 @@ fun FilesScreen(
 @Composable
 private fun StorageBarCard(
     stats: StorageStats,
-    isDeviceStorage: Boolean,
-    hasAllFilesAccess: Boolean,
-    onSwitchWorkspace: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -505,7 +511,7 @@ private fun StorageBarCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = if (isDeviceStorage) "Internal Storage" else "ArcFlow Workspace",
+                    text = "Internal Storage",
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f)
                 )
@@ -525,19 +531,6 @@ private fun StorageBarCard(
                 strokeCap = StrokeCap.Round,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
-            if (hasAllFilesAccess) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(
-                        onClick = { onSwitchWorkspace(true) },
-                        label = { Text("Device", style = MaterialTheme.typography.labelMedium) }
-                    )
-                    AssistChip(
-                        onClick = { onSwitchWorkspace(false) },
-                        label = { Text("Workspace", style = MaterialTheme.typography.labelMedium) }
-                    )
-                }
-            }
         }
     }
 }
@@ -554,11 +547,7 @@ private fun BreadcrumbBar(
         val result = mutableListOf<Pair<String, File>>()
         var node: File? = currentDir
         while (node != null && node.absolutePath.length >= rootDir.absolutePath.length) {
-            val label = if (node.absolutePath == rootDir.absolutePath) {
-                if (rootDir.name == "ArcFlow Workspace") "Workspace" else "Storage"
-            } else {
-                node.name
-            }
+            val label = if (node.absolutePath == rootDir.absolutePath) "Storage" else node.name
             result.add(0, label to node)
             if (node.absolutePath == rootDir.absolutePath) break
             node = node.parentFile
